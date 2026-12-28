@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "cobblemontrainerintro",
+  "version": "0.1.0",
+  "name": "Cobblemon Trainer Intro",
+  "description": "Presentación VS animada para batallas de Cobblemon.",
+  "environment": "client",
+  "entrypoints": { "client": ["trainerintro.TrainerIntro"] },
+  "depends": { "minecraft": "1.21.1", "fabricloader": ">=0.16.0", "fabric-api": "*", "cobblemon": "*", "java": ">=21" }
+}
