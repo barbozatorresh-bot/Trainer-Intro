@@ -76,8 +76,7 @@ public class TrainerIntro implements ClientModInitializer {
             Fighter a = new Fighter(me, name, false);
             Fighter b = new Fighter(me, "Rival", false);
             int mine = selected >= 0 ? selected : previewCount % Poses.COUNT;
-            play(new VsRenderer(a, b, mine, (previewCount + 1) % Poses.COUNT,
-                background, (background + 1) % Backgrounds.COUNT));
+            play(new VsRenderer(a, b, mine, (previewCount + 1) % Poses.COUNT, background));
             previewCount++;
         }
         BattleReader.Info info = BattleReader.read();
@@ -89,8 +88,7 @@ public class TrainerIntro implements ClientModInitializer {
         lastBattle = info.id();
         Fighter a = left.get(0), b = right.get(0);
         // Mismo id de batalla en ambos jugadores = misma animación en ambas pantallas
-        play(new VsRenderer(a, b, animFor(info.id(), a), animFor(info.id(), b),
-            backgroundFor(a, 0), backgroundFor(b, 0)));
+        play(new VsRenderer(a, b, animFor(info.id(), a), animFor(info.id(), b), background));
     }
 
     // La elección viaja como un solo número: (animación + 1) + 100 * fondo
@@ -106,12 +104,6 @@ public class TrainerIntro implements ClientModInitializer {
         Integer c = codeOf(f);
         int anim = c == null ? -1 : c % 100 - 1;
         return anim >= 0 && anim < Poses.COUNT ? anim : pick(battle, f.uuid());
-    }
-
-    private int backgroundFor(Fighter f, int fallback) {
-        Integer c = codeOf(f);
-        int bg = c == null ? fallback : c / 100;
-        return bg >= 0 && bg < Backgrounds.COUNT ? bg : fallback;
     }
 
     int selected() { return selected; }

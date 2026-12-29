@@ -2,105 +2,129 @@ package trainerintro;
 
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.RotationAxis;
 
-/** Fondos de la franja VS. */
+/** Cinco presentaciones con composiciones distintas. */
 final class Backgrounds {
-    static final String[] NAMES = {"Clásico", "Rayo", "Llamas", "Océano", "Galaxia", "Bosque", "Campeón", "Hielo"};
+    static final String[] NAMES = {"Blanco y Negro", "Espada y Escudo", "Franjas retro", "Anillos", "Estallido"};
     static final int COUNT = NAMES.length;
-    // color del borde y del centro de cada franja
-    private static final int[][] COLORS = {
-        {0x0046AA, 0x00B4FA}, {0x1C0A3C, 0x6A2FB0}, {0x3A0500, 0xC8300A}, {0x01303F, 0x0FA3B1},
-        {0x05051C, 0x2B2170}, {0x0B2E12, 0x3C8C3A}, {0x141008, 0x5C4510}, {0x4A7FB5, 0xBFE9FF}
-    };
 
-    /** Dibuja entre x0 y x1. mirrored = lado derecho; zig = borde en zigzag. */
-    static void draw(DrawContext ctx, int style, int x0, int x1, int top, int bottom,
-                     boolean mirrored, boolean zig, float t) {
-        int w = x1 - x0, h = bottom - top;
-        if (w <= 0 || h <= 0) return;
-        int edge = COLORS[style][0], center = COLORS[style][1];
-        if (style == 0 && mirrored) { edge = 0x6E1400; center = 0xFF5A08; }
-        int teeth = zig ? (int) (w * 0.14f) : 0;
-        for (int y = top; y < bottom; y += 2) {
-            float f = (y - top) / (float) h;
-            int color = 0xFF000000 | mix(edge, center, 1 - Math.abs(f - 0.5f) * 2);
-            int z = (int) (Math.abs((f * 3) % 1 - 0.5f) * teeth);
-            int a = mirrored ? x0 + z : x0;
-            int b = mirrored ? x1 : x1 - teeth + z;
-            ctx.fill(a, y, b, Math.min(y + 2, bottom), color);
-        }
-        int left = mirrored ? x0 + teeth / 2 : x0;
-        int right = mirrored ? x1 : x1 - teeth / 2;
-        int rw = Math.max(1, right - left);
-        int dir = mirrored ? -1 : 1;
-        for (int i = 0; i < 26; i++) {
-            float r1 = frac(i * 0.6180339f), r2 = frac(i * 0.7548777f), speed = 0.5f + frac(i * 0.5698403f);
-            int x = left + (int) (frac(r1 + dir * t * speed * 0.9f) * rw);
-            int y = top + (int) (r2 * h);
-            switch (style) {
-                case 0 -> rect(ctx, x, y, rw / 8 + i % 9, 1, mirrored ? 0xBBFFE080 : 0xBBE0FFFF, left, right, top, bottom);
-                case 1 -> { // rayos que parpadean
-                    if (i < 5 && ((int) (t * 9) + i) % 3 != 0) {
-                        int bx = left + (int) (frac(r1 + (int) (t * 6) * 0.37f) * rw);
-                        for (int s = 0; s < 8; s++) {
-                            bx += (s % 2 == 0 ? 6 : -3) * dir;
-                            rect(ctx, bx, top + s * h / 8, 3, h / 8 + 1, 0xFFFFE640, left, right, top, bottom);
-                        }
-                    } else rect(ctx, x, y, 8, 1, 0x88FFF59A, left, right, top, bottom);
+    /** Dónde va cada entrenador y el VS, en fracciones de la pantalla. */
+    record Layout(float lx, float ly, float rx, float ry, float scale, float cutBottom,
+                  float vsY, float nameLx, float nameLy, float nameRx, float nameRy) {}
+
+    static Layout layout(int style) {
+        return switch (style) {
+            case 1 -> new Layout(.25f, .44f, .75f, .44f, .50f, .875f, .76f, .25f, .91f, .75f, .91f);
+            case 2 -> new Layout(.24f, .19f, .76f, .63f, .19f, 1f, .46f, .66f, .27f, .34f, .71f);
+            case 3 -> new Layout(.22f, .37f, .78f, .37f, .32f, 1f, .46f, .22f, .89f, .78f, .89f);
+            case 4 -> new Layout(.22f, .39f, .78f, .39f, .29f, 1f, .72f, .22f, .86f, .78f, .86f);
+            default -> new Layout(.23f, .34f, .77f, .34f, .27f, 1f, .68f, .23f, .77f, .77f, .77f);
+        };
+    }
+
+    /** in = entrada (0..1), out = salida (0..1). */
+    static void draw(DrawContext ctx, int style, int w, int h, float t, float in, float out) {
+        int lx = (int) (-w * (1 - in) - w * out), rx = -lx;
+        int dim = (int) (170 * in * (1 - out)) << 24;
+        switch (style) {
+            case 1 -> { // pantalla completa, división diagonal
+                for (int y = 0; y < h; y += 2) {
+                    float f = y / (float) h;
+                    float glow = Math.max(0, 1 - Math.abs(f - 0.5f) * 3.2f);
+                    int split = (int) (w * (0.5f + (0.5f - f) * 0.1f));
+                    ctx.fill(lx, y, lx + split - 2, y + 2, mix(0x1F6FE5, 0xF4FDFF, glow));
+                    ctx.fill(rx + split + 2, y, rx + w, y + 2, mix(0xEE2F78, 0xFFF4FA, glow));
                 }
-                case 2 -> { // brasas que suben
-                    float up = frac(r2 + t * speed * 0.8f);
-                    int size = 2 + (int) ((1 - up) * 7);
-                    int ex = left + (int) (r1 * rw) + (int) (MathHelper.sin(t * 5 + i) * 4);
-                    rect(ctx, ex, bottom - (int) (up * h), size, size, up < 0.5f ? 0xDDFFC02A : 0x99FF6A10, left, right, top, bottom);
+                streaks(ctx, w, h / 8, h * 7 / 8, t, lx, rx, 46);
+                int bar = (int) (h * 0.125f * in * (1 - out));
+                ctx.fill(0, 0, w, bar, 0xFF000000);
+                ctx.fill(0, h - bar, w, h, 0xFF000000);
+            }
+            case 2 -> { // dos franjas que entran por lados opuestos
+                ctx.fill(0, 0, w, h, dim);
+                band(ctx, lx, w, (int) (h * .09f), (int) (h * .48f), 0x0858C8, 0x35D0FF, t, 1);
+                band(ctx, rx, w, (int) (h * .53f), (int) (h * .92f), 0x9A1500, 0xFF7A18, t, -1);
+            }
+            case 3 -> { // dos mitades con anillos que se expanden
+                ctx.fill(lx, 0, lx + w / 2, h, 0xFF0B4FA8);
+                ctx.fill(rx + w / 2, 0, rx + w, h, 0xFFA81C10);
+                for (int i = 0; i < 5; i++) {
+                    float p = frac(t * 0.6f + i / 5f);
+                    int alpha = (int) (200 * (1 - p)) << 24;
+                    ring(ctx, lx + (int) (w * .22f), (int) (h * .5f), (int) (p * w * .3f), alpha | 0x8FE9FF);
+                    ring(ctx, rx + (int) (w * .78f), (int) (h * .5f), (int) (p * w * .3f), alpha | 0xFFD070);
                 }
-                case 3 -> { // olas y burbujas
-                    if (i < 4) {
-                        for (int px = left; px < right; px += 4) {
-                            int wy = top + (i + 1) * h / 5 + (int) (MathHelper.sin(px * 0.07f + t * 4 * dir + i) * 5);
-                            rect(ctx, px, wy, 4, 2, 0x88BFF6FF, left, right, top, bottom);
-                        }
-                    } else {
-                        int by = bottom - (int) (frac(r2 + t * speed * 0.4f) * h);
-                        rect(ctx, left + (int) (r1 * rw), by, 2 + i % 3, 2 + i % 3, 0x99FFFFFF, left, right, top, bottom);
-                    }
+                ctx.fill(w / 2 - 3, (int) (h * out), w / 2 + 3, (int) (h * in), 0xFFFFFFFF);
+            }
+            case 4 -> { // rayos que giran desde el centro
+                ctx.fill(lx, 0, lx + w / 2, h, 0xFF10306E);
+                ctx.fill(rx + w / 2, 0, rx + w, h, 0xFF6E1E10);
+                var m = ctx.getMatrices();
+                int len = (int) (Math.max(w, h) * in * (1 - out));
+                for (int i = 0; i < 24; i++) {
+                    float angle = i * MathHelper.TAU / 24 + t * 0.5f;
+                    m.push();
+                    m.translate(w / 2f, h / 2f, 0);
+                    m.multiply(RotationAxis.POSITIVE_Z.rotation(angle));
+                    int color = MathHelper.cos(angle) < 0 ? 0x6630C8FF : 0x66FFA020;
+                    ctx.fill(0, -h / 60, len, h / 60, color);
+                    ctx.fill(len / 3, -h / 30, len, h / 30, color);
+                    m.pop();
                 }
-                case 4 -> { // estrellas y fugaces
-                    int alpha = 80 + (int) (170 * Math.abs(MathHelper.sin(t * 3 + i)));
-                    rect(ctx, left + (int) (r1 * rw), y, 1 + i % 2, 1 + i % 2, (alpha << 24) | 0xFFFFFF, left, right, top, bottom);
-                    if (i < 3) for (int s = 0; s < 12; s++)
-                        rect(ctx, x - s * 3 * dir, y + (int) (frac(t * speed) * 20) - s, 3, 1, ((220 - s * 18) << 24) | 0xC9B8FF, left, right, top, bottom);
+            }
+            default -> { // franja central sobre fondo opaco translúcido
+                ctx.fill(0, 0, w, h, dim);
+                int top = (int) (h * .18f), bottom = (int) (h * .72f), mid = w / 2;
+                for (int y = top; y < bottom; y += 2) {
+                    float f = (y - top) / (float) (bottom - top);
+                    float glow = 1 - Math.abs(f - 0.5f) * 2;
+                    int zig = (int) (Math.abs((f * 3) % 1 - 0.5f) * w * 0.07f);
+                    int cut = mid - (int) (w * 0.02f) + zig;
+                    ctx.fill(lx, y, lx + cut, y + 2, mix(0x0046AA, 0x00B4FA, glow));
+                    ctx.fill(rx + cut, y, rx + w, y + 2, mix(0x6E1400, 0xFF5A08, glow));
                 }
-                case 5 -> { // hojas
-                    int ly = top + (int) (frac(r2 + t * speed * 0.35f) * h);
-                    int lx = x + (int) (MathHelper.sin(t * 4 + i) * 6);
-                    rect(ctx, lx, ly, 5, 3, i % 2 == 0 ? 0xFF9BE15D : 0xFF5FBF3F, left, right, top, bottom);
-                    rect(ctx, lx + 2, ly + 3, 3, 2, 0xFF3E8E2E, left, right, top, bottom);
-                }
-                case 6 -> { // franjas diagonales doradas y destellos
-                    if (i < 9) {
-                        int base = left + (int) (frac(i / 9f + dir * t * 0.25f) * rw);
-                        for (int s = 0; s < h; s += 3)
-                            rect(ctx, base - s / 2 * dir, top + s, 7, 3, 0x44FFD45A, left, right, top, bottom);
-                    } else if (((int) (t * 7) + i) % 4 == 0) {
-                        int sx = left + (int) (r1 * rw);
-                        rect(ctx, sx - 3, y, 7, 1, 0xFFFFF2B0, left, right, top, bottom);
-                        rect(ctx, sx, y - 3, 1, 7, 0xFFFFF2B0, left, right, top, bottom);
-                    }
-                }
-                default -> { // nieve
-                    int sy = top + (int) (frac(r2 + t * speed * 0.45f) * h);
-                    rect(ctx, x, sy, 2 + i % 2, 2 + i % 2, 0xEEFFFFFF, left, right, top, bottom);
-                }
+                streaks(ctx, w, top, bottom, t, lx, rx, 18);
+                ctx.fill(lx, top - 4, rx + w, top, 0xFFFFFFFF);
+                ctx.fill(lx, bottom, rx + w, bottom + 4, 0xFFFFFFFF);
             }
         }
     }
 
-    private static void rect(DrawContext ctx, int x, int y, int w, int h, int color,
-                             int left, int right, int top, int bottom) {
-        int a = Math.max(x, left), b = Math.min(x + w, right);
-        int c = Math.max(y, top), d = Math.min(y + h, bottom);
-        if (a < b && c < d) ctx.fill(a, c, b, d, color);
+    private static void band(DrawContext ctx, int x, int w, int top, int bottom, int edge, int center, float t, int dir) {
+        for (int y = top; y < bottom; y += 2) {
+            float f = (y - top) / (float) (bottom - top);
+            ctx.fill(x, y, x + w, y + 2, mix(edge, center, 1 - Math.abs(f - 0.5f) * 2));
+        }
+        for (int i = 0; i < 22; i++) {
+            int y = top + 3 + (i * 29) % Math.max(1, bottom - top - 6);
+            int len = w / 12 + (i * 17) % (w / 9 + 1);
+            float p = frac(dir * t * (0.8f + (i % 4) * 0.3f) + i * 0.618f);
+            int px = x + (int) (p * (w + len)) - len;
+            ctx.fill(Math.max(px, x), y, Math.min(px + len, x + w), y + 1 + i % 2, 0xAAFFFFFF);
+        }
+        ctx.fill(x, top - 3, x + w, top, 0xFFFFFFFF);
+        ctx.fill(x, bottom, x + w, bottom + 3, 0xFFFFFFFF);
+    }
+
+    private static void streaks(DrawContext ctx, int w, int top, int bottom, float t, int lx, int rx, int count) {
+        for (int i = 0; i < count; i++) {
+            int y = top + 3 + (i * 37) % Math.max(1, bottom - top - 6);
+            int len = w / 14 + (i * 13) % (w / 10 + 1);
+            int x = (int) ((t * w * (0.9f + (i % 4) * 0.25f) + i * 97) % (w / 2 + len)) - len;
+            int a = Math.max(x, 0), b = Math.min(x + len, w / 2);
+            if (a >= b) continue;
+            ctx.fill(lx + a, y, lx + b, y + 1, 0xBBE8FFFF);
+            ctx.fill(rx + w - b, y, rx + w - a, y + 1, 0xBBFFF0E0);
+        }
+    }
+
+    private static void ring(DrawContext ctx, int cx, int cy, int r, int color) {
+        for (int i = 0; i < 90; i++) {
+            float a = i * MathHelper.TAU / 90;
+            int x = cx + (int) (MathHelper.cos(a) * r), y = cy + (int) (MathHelper.sin(a) * r);
+            ctx.fill(x, y, x + 3, y + 3, color);
+        }
     }
 
     private static float frac(float v) { return v - MathHelper.floor(v); }
@@ -109,6 +133,6 @@ final class Backgrounds {
         int r = (int) MathHelper.lerp(p, (a >> 16) & 255, (b >> 16) & 255);
         int g = (int) MathHelper.lerp(p, (a >> 8) & 255, (b >> 8) & 255);
         int bl = (int) MathHelper.lerp(p, a & 255, b & 255);
-        return r << 16 | g << 8 | bl;
+        return 0xFF000000 | r << 16 | g << 8 | bl;
     }
 }

@@ -26,14 +26,12 @@ import org.joml.Vector3f;
 /** Dibuja la pantalla VS. */
 final class VsRenderer {
     private final Side left, right;
+    private final int style;
 
-    private final int bgLeft, bgRight;
-
-    VsRenderer(Fighter a, Fighter b, int animA, int animB, int bgA, int bgB) {
-        bgLeft = bgA;
-        bgRight = bgB;
+    VsRenderer(Fighter a, Fighter b, int animA, int animB, int style) {
         left = new Side(a, Math.floorMod(animA, Poses.COUNT));
         right = new Side(b, Math.floorMod(animB, Poses.COUNT));
+        this.style = style;
     }
 
     /** Apariencia de un entrenador, detectada al empezar la batalla. */
@@ -89,48 +87,60 @@ final class VsRenderer {
     }
 
     void render(DrawContext ctx, float t, float duration) {
-        int w = ctx.getScaledWindowWidth(), h = ctx.getScaledWindowHeight();
+        scene(ctx, 0, 0, ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight(), t, duration, true);
+    }
+
+    /** Solo el entrenador izquierdo, para la vista previa. */
+    void solo(DrawContext ctx, float x, float y, float scale, float t) {
+        trainer(ctx, left, x, y, scale, -0.3f, t);
+    }
+
+    /** Dibuja la presentación dentro del rectángulo dado. */
+    void scene(DrawContext ctx, int ox, int oy, int w, int h, float t, float duration, boolean full) {
         float out = ease((t - (duration - 0.45f)) / 0.45f);
         float in = ease(t / 0.35f);
-        int top = (int) (h * 0.18f), bottom = (int) (h * 0.72f), mid = w / 2;
+        Backgrounds.Layout l = Backgrounds.layout(style);
         MatrixStack m = ctx.getMatrices();
+        ctx.enableScissor(ox, oy, ox + w, oy + h);
         m.push();
-        m.translate(0, 0, 800);
-
-        int shade = (int) (220 * in * (1 - out)) << 24;
-        ctx.fill(0, 0, w, h, shade);
-
-        // Franjas: cada lado usa el fondo que eligió su entrenador
-        int lx = (int) (-w * (1 - in) - w * out);
-        int rx = (int) (w * (1 - in) + w * out);
-        int cut = mid + (int) (w * 0.03f);
-        Backgrounds.draw(ctx, bgLeft, lx, lx + cut, top, bottom, false, true, t);
-        Backgrounds.draw(ctx, bgRight, rx + mid - (int) (w * 0.03f), rx + w, top, bottom, true, true, t);
-        ctx.fill(lx, top - 4, rx + w, top, 0xFFFFFFFF);
-        ctx.fill(lx, bottom, rx + w, bottom + 4, 0xFFFFFFFF);
+        m.translate(ox, oy, full ? 800 : 0);
+        Backgrounds.draw(ctx, style, w, h, t, in, out);
         ctx.draw();
 
-        // Entrenadores de cuerpo entero, sin recortes
-        float scale = h * 0.27f;
+        float scale = h * l.scale();
         float slide = ease((t - 0.2f) / 0.55f);
-        float lxp = MathHelper.lerp(slide, -w * 0.3f, w * 0.23f) - w * out;
-        float rxp = MathHelper.lerp(slide, w * 1.3f, w * 0.77f) + w * out;
-        float y = h * 0.34f;
-        trainer(ctx, left, lxp, y, scale, -0.4f, t - 0.3f);
-        trainer(ctx, right, rxp, y, scale, 0.4f, t - 0.3f);
+        float lxp = MathHelper.lerp(slide, -w * 0.3f, w * l.lx()) - w * out;
+        float rxp = MathHelper.lerp(slide, w * 1.3f, w * l.rx()) + w * out;
+        // solo Espada y Escudo recorta abajo, con la barra negra (primer plano)
+        ctx.enableScissor(ox, oy, ox + w, oy + (int) (h * l.cutBottom()));
+        trainer(ctx, left, lxp, h * l.ly(), scale, -0.4f, t - 0.3f);
+        trainer(ctx, right, rxp, h * l.ry(), scale, 0.4f, t - 0.3f);
+        ctx.disableScissor();
 
-        if (out == 0) {
-            name(ctx, left.fighter.name(), lxp, bottom + 12);
-            name(ctx, right.fighter.name(), rxp, bottom + 12);
+        if (full && out == 0 && slide == 1) {
+            name(ctx, left.fighter.name(), w * l.nameLx(), (int) (h * l.nameLy()));
+            name(ctx, right.fighter.name(), w * l.nameRx(), (int) (h * l.nameRy()));
         }
 
-        // VS con golpe de entrada y destello
+        // VS con golpe de entrada, chispas y destello
         float hit = t - 0.75f;
         if (hit > 0 && out < 0.5f) {
-            float size = (h / 45f) * (1 + 2.5f * (1 - ease(hit / 0.2f)));
+            float size = (h / 45f) * (1 + 2.5f * (1 - ease(hit / 0.2f)) + 0.04f * MathHelper.sin(t * 6));
             int shake = hit < 0.4f ? (int) (MathHelper.sin(hit * 80) * 5 * (1 - hit / 0.4f)) : 0;
+            int cx = w / 2 + shake, cy = (int) (h * l.vsY());
+            if (hit < 0.7f) {
+                m.push();
+                m.translate(cx, cy, 380);
+                for (int i = 0; i < 16; i++) {
+                    float a = i * MathHelper.TAU / 16;
+                    float r = h * (0.08f + hit * (0.45f + (i % 3) * 0.12f));
+                    int px = (int) (MathHelper.cos(a) * r), py = (int) (MathHelper.sin(a) * r);
+                    ctx.fill(px, py, px + 3, py + 3, i % 2 == 0 ? 0xFFFFE860 : 0xFFFFFFFF);
+                }
+                m.pop();
+            }
             m.push();
-            m.translate(mid + shake, bottom - h * 0.04f, 400);
+            m.translate(cx, cy, 400);
             m.scale(size, size, 1);
             var font = MinecraftClient.getInstance().textRenderer;
             int x = -font.getWidth("VS") / 2;
@@ -140,7 +150,7 @@ final class VsRenderer {
             m.translate(0, 0, 1);
             ctx.drawText(font, "VS", x, -4, 0xFFFF9010, false);
             m.pop();
-            if (hit < 0.25f) {
+            if (full && hit < 0.25f) {
                 m.push();
                 m.translate(0, 0, 500);
                 ctx.fill(0, 0, w, h, ((int) (200 * (1 - hit / 0.25f)) << 24) | 0xFFFFFF);
@@ -149,9 +159,10 @@ final class VsRenderer {
         }
         ctx.draw();
         m.pop();
+        ctx.disableScissor();
     }
 
-    private void name(DrawContext ctx, String name, float x, int y) {
+    private static void name(DrawContext ctx, String name, float x, int y) {
         var font = MinecraftClient.getInstance().textRenderer;
         ctx.getMatrices().push();
         ctx.getMatrices().translate(x, y, 300);
@@ -190,7 +201,7 @@ final class VsRenderer {
         ball(ctx, s, x, y, scale, yaw, t);
     }
 
-    private static final Identifier BALL = Identifier.of("cobblemon", "textures/item/poke_balls/poke_ball.png");
+    private static final Identifier BALL = Identifier.of("cobblemontrainerintro", "textures/ball.png");
 
     /** Posición en pantalla de la mano derecha en el instante dado. */
     private static Vector3f hand(Side s, float x, float y, float scale, float yaw, float t) {
@@ -220,11 +231,20 @@ final class VsRenderer {
             bx = p.x + dir * scale * 1.9f * flight;
             by = p.y - scale * 0.9f * flight + scale * 1.1f * flight * flight;
             spin = dir * flight * 14;
+            for (int i = 1; i <= 6; i++) {
+                float past = Math.max(0, flight - i * 0.035f);
+                int tx = (int) (p.x + dir * scale * 1.9f * past);
+                int ty = (int) (p.y - scale * 0.9f * past + scale * 1.1f * past * past);
+                ctx.getMatrices().push();
+                ctx.getMatrices().translate(0, 0, 340);
+                ctx.fill(tx - 2, ty - 2, tx + 2, ty + 2, ((200 - i * 28) << 24) | 0xFFF2A0);
+                ctx.getMatrices().pop();
+            }
         }
         MatrixStack m = ctx.getMatrices();
         m.push();
         m.translate(bx, by, 350);
-        float size = scale * 0.34f / 16f;
+        float size = scale * 0.36f / 16f;
         m.scale(size, size, 1);
         m.multiply(RotationAxis.POSITIVE_Z.rotation(spin));
         ctx.drawTexture(BALL, -8, -8, 0, 0, 16, 16, 16, 16);

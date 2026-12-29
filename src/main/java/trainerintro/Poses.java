@@ -126,30 +126,50 @@ final class Poses {
     /** 0 = sin Poké Ball; si no, segundo en que la suelta (99 = nunca). */
     static float release(int anim) { return ANIMS[anim].ballUntil(); }
 
+    // Curva Catmull-Rom: el movimiento pasa por cada fotograma sin frenarse en seco
+    private static float[] sample(float[][] k, float time) {
+        time = MathHelper.clamp(time, 0, k[k.length - 1][0]);
+        int i = 0;
+        while (i < k.length - 2 && time > k[i + 1][0]) i++;
+        float p = MathHelper.clamp((time - k[i][0]) / (k[i + 1][0] - k[i][0]), 0, 1);
+        float[] a = k[Math.max(0, i - 1)], b = k[i], c = k[i + 1], d = k[Math.min(k.length - 1, i + 2)];
+        float p2 = p * p, p3 = p2 * p;
+        float[] v = new float[16];
+        for (int j = 1; j < v.length; j++) {
+            float m1 = (c[j] - a[j]) * 0.4f, m2 = (d[j] - b[j]) * 0.4f;
+            v[j] = (2 * p3 - 3 * p2 + 1) * b[j] + (p3 - 2 * p2 + p) * m1
+                 + (-2 * p3 + 3 * p2) * c[j] + (p3 - p2) * m2;
+        }
+        return v;
+    }
+
     /** Devuelve {giro, salto, inclinación} del cuerpo completo. */
     static float[] apply(PlayerEntityModel<?> m, int anim, float time) {
         Anim an = ANIMS[anim];
         float[][] k = an.keys();
-        int i = 0;
-        while (i < k.length - 2 && time > k[i + 1][0]) i++;
-        float p = MathHelper.clamp((time - k[i][0]) / (k[i + 1][0] - k[i][0]), 0, 1);
-        p = p * p * (3 - 2 * p);
-        float[] v = new float[16];
-        for (int j = 1; j < v.length; j++) v[j] = MathHelper.lerp(p, k[i][j], k[i + 1][j]);
-        float breath = MathHelper.sin(time * 3f) * 0.03f;
+        float[] v = sample(k, time);
+        float[] late = sample(k, time - 0.08f);   // la cabeza sigue al cuerpo
+        float[] early = sample(k, time + 0.06f);  // el torso se adelanta
+        // movimiento en reposo: el personaje nunca queda congelado
+        float idle = MathHelper.clamp((time - k[k.length - 1][0]) * 2, 0, 1);
+        float breath = MathHelper.sin(time * 3.2f) * 0.045f;
+        float sway = MathHelper.sin(time * 2.1f) * 0.06f * idle;
         float swing = time > 0.8f ? MathHelper.sin(time * 9f) : 0;
-        m.rightArm.setAngles(v[1] + breath, v[2], v[3] + swing * an.waveR());
-        m.leftArm.setAngles(v[4] - breath, v[5], v[6] + swing * an.waveL());
-        m.head.setAngles(v[7], v[8], v[9]);
-        m.body.setAngles(0, v[10], 0);
-        m.rightLeg.setAngles(0, 0, v[11]);
-        m.leftLeg.setAngles(0, 0, v[12]);
+        m.rightArm.setAngles(v[1] + breath, v[2], v[3] + breath + swing * an.waveR());
+        m.leftArm.setAngles(v[4] - breath, v[5], v[6] - breath + swing * an.waveL());
+        m.head.setAngles(late[7] + breath * 0.5f, late[8] + sway, late[9]);
+        m.body.setAngles(0, early[10] + sway * 0.4f, 0);
+        m.rightLeg.setAngles(-v[15] * 0.6f, 0, v[11]);
+        m.leftLeg.setAngles(v[15] * 0.6f, 0, v[12]);
         m.hat.copyTransform(m.head);
         m.jacket.copyTransform(m.body);
         m.rightSleeve.copyTransform(m.rightArm);
         m.leftSleeve.copyTransform(m.leftArm);
         m.rightPants.copyTransform(m.rightLeg);
         m.leftPants.copyTransform(m.leftLeg);
-        return new float[] {v[13], v[14], v[15]};
+        // caída y rebote al entrar
+        float drop = time < 0.55f ? Math.abs(MathHelper.cos(time * 8.6f)) * (0.55f - time) * 0.6f : 0;
+        float bounce = Math.abs(MathHelper.sin(time * 3.2f)) * 0.03f * idle;
+        return new float[] {v[13] + sway * 0.5f, v[14] + drop + bounce, v[15]};
     }
 }

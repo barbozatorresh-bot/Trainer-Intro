@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "cobblemontrainerintro",
-  "version": "0.3.0",
+  "version": "1.4.0",
   "name": "Cobblemon Trainer Intro",
   "description": "Presentación VS animada para batallas de Cobblemon.",
   "environment": "*",
