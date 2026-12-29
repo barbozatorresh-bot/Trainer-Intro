@@ -13,23 +13,25 @@ import net.minecraft.client.render.entity.LivingEntityRenderer;
 import net.minecraft.client.render.entity.model.BipedEntityModel;
 import net.minecraft.client.render.entity.model.EntityModelLayers;
 import net.minecraft.client.render.entity.model.PlayerEntityModel;
-import net.minecraft.client.render.model.json.ModelTransformationMode;
 import net.minecraft.client.util.DefaultSkinHelper;
 import net.minecraft.client.util.SkinTextures;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
+import org.joml.Vector3f;
 
 /** Dibuja la pantalla VS. */
 final class VsRenderer {
     private final Side left, right;
 
-    VsRenderer(Fighter a, Fighter b, int animA, int animB) {
+    private final int bgLeft, bgRight;
+
+    VsRenderer(Fighter a, Fighter b, int animA, int animB, int bgA, int bgB) {
+        bgLeft = bgA;
+        bgRight = bgB;
         left = new Side(a, Math.floorMod(animA, Poses.COUNT));
         right = new Side(b, Math.floorMod(animB, Poses.COUNT));
     }
@@ -98,38 +100,24 @@ final class VsRenderer {
         int shade = (int) (220 * in * (1 - out)) << 24;
         ctx.fill(0, 0, w, h, shade);
 
-        // Franjas azul y roja que entran desde los lados y salen abriéndose
+        // Franjas: cada lado usa el fondo que eligió su entrenador
         int lx = (int) (-w * (1 - in) - w * out);
         int rx = (int) (w * (1 - in) + w * out);
-        for (int y = top; y < bottom; y += 2) {
-            float f = (y - top) / (float) (bottom - top);
-            int zig = (int) (Math.abs((f * 3) % 1 - 0.5f) * w * 0.07f); // borde en zigzag
-            int cut = mid - (int) (w * 0.02f) + zig;
-            float glow = 1 - Math.abs(f - 0.5f) * 2;
-            ctx.fill(lx, y, lx + cut, y + 2, 0xFF000000 | ((int) (70 + 110 * glow) << 8) | (int) (170 + 80 * glow));
-            ctx.fill(rx + cut, y, rx + w, y + 2, 0xFF000000 | ((int) (110 + 145 * glow) << 16) | ((int) (20 + 70 * glow) << 8));
-        }
-        // Líneas de velocidad
-        for (int i = 0; i < 18; i++) {
-            int y = top + 3 + (i * 37) % Math.max(1, bottom - top - 6);
-            int len = w / 14 + (i * 13) % (w / 10 + 1);
-            int x = (int) ((t * w * (0.9f + (i % 4) * 0.25f) + i * 97) % (w / 2 + len)) - len;
-            ctx.fill(lx + x, y, lx + x + len, y + 1, 0xAAE0FFFF);
-            ctx.fill(rx + w - x - len, y, rx + w - x, y + 1, 0xAAFFE080);
-        }
+        int cut = mid + (int) (w * 0.03f);
+        Backgrounds.draw(ctx, bgLeft, lx, lx + cut, top, bottom, false, true, t);
+        Backgrounds.draw(ctx, bgRight, rx + mid - (int) (w * 0.03f), rx + w, top, bottom, true, true, t);
         ctx.fill(lx, top - 4, rx + w, top, 0xFFFFFFFF);
         ctx.fill(lx, bottom, rx + w, bottom + 4, 0xFFFFFFFF);
         ctx.draw();
 
-        // Entrenadores: cuerpo de cintura para arriba
-        float scale = h * 0.34f;
+        // Entrenadores de cuerpo entero, sin recortes
+        float scale = h * 0.27f;
         float slide = ease((t - 0.2f) / 0.55f);
         float lxp = MathHelper.lerp(slide, -w * 0.3f, w * 0.23f) - w * out;
         float rxp = MathHelper.lerp(slide, w * 1.3f, w * 0.77f) + w * out;
-        ctx.enableScissor(0, 0, w, bottom);
-        trainer(ctx, left, lxp, top + scale * 0.62f, scale, -0.4f, t - 0.3f);
-        trainer(ctx, right, rxp, top + scale * 0.62f, scale, 0.4f, t - 0.3f);
-        ctx.disableScissor();
+        float y = h * 0.34f;
+        trainer(ctx, left, lxp, y, scale, -0.4f, t - 0.3f);
+        trainer(ctx, right, rxp, y, scale, 0.4f, t - 0.3f);
 
         if (out == 0) {
             name(ctx, left.fighter.name(), lxp, bottom + 12);
@@ -168,6 +156,10 @@ final class VsRenderer {
         ctx.getMatrices().push();
         ctx.getMatrices().translate(x, y, 300);
         ctx.getMatrices().scale(2, 2, 1);
+        int half = font.getWidth(name) / 2 + 8;
+        ctx.fill(-half, -4, half, 12, 0xD0101020);
+        ctx.fill(-half, 11, half, 12, 0xFFFFC233);
+        ctx.getMatrices().translate(0, 0, 1);
         ctx.drawText(font, name, -font.getWidth(name) / 2, 0, 0xFFFFFFFF, true);
         ctx.getMatrices().pop();
     }
@@ -193,18 +185,49 @@ final class VsRenderer {
         var buffers = ctx.getVertexConsumers();
         s.model.render(m, buffers.getBuffer(RenderLayer.getEntityTranslucent(s.texture)),
             LightmapTextureManager.MAX_LIGHT_COORDINATE, OverlayTexture.DEFAULT_UV, 0xFFFFFFFF);
-        if (Poses.holdsBall(s.anim, t)) {
-            ItemStack ball = new ItemStack(Registries.ITEM.get(Identifier.of("cobblemon", "poke_ball")));
-            m.push();
-            s.model.rightArm.rotate(m);
-            m.translate(-0.06f, 0.68f, -0.05f);
-            m.scale(0.6f, -0.6f, 0.6f);
-            MinecraftClient mc = MinecraftClient.getInstance();
-            mc.getItemRenderer().renderItem(ball, ModelTransformationMode.GROUND,
-                LightmapTextureManager.MAX_LIGHT_COORDINATE, OverlayTexture.DEFAULT_UV, m, buffers, mc.world, 0);
-            m.pop();
-        }
         ctx.draw();
+        m.pop();
+        ball(ctx, s, x, y, scale, yaw, t);
+    }
+
+    private static final Identifier BALL = Identifier.of("cobblemon", "textures/item/poke_balls/poke_ball.png");
+
+    /** Posición en pantalla de la mano derecha en el instante dado. */
+    private static Vector3f hand(Side s, float x, float y, float scale, float yaw, float t) {
+        float[] body = Poses.apply(s.model, s.anim, Math.max(0, t));
+        MatrixStack m = new MatrixStack();
+        m.translate(x, y - body[1] * scale * 0.5f, 0);
+        m.scale(scale, scale, -scale);
+        m.multiply(RotationAxis.POSITIVE_Y.rotation(yaw + body[0]));
+        m.multiply(RotationAxis.POSITIVE_X.rotation(-body[2]));
+        s.model.rightArm.rotate(m);
+        m.translate(-0.06f, 0.68f, -0.08f);
+        return m.peek().getPositionMatrix().transformPosition(new Vector3f());
+    }
+
+    private static void ball(DrawContext ctx, Side s, float x, float y, float scale, float yaw, float t) {
+        float release = Poses.release(s.anim);
+        if (release <= 0 || t < 0) return;
+        float bx, by, spin = 0, flight = t - release;
+        if (flight <= 0) {
+            Vector3f p = hand(s, x, y, scale, yaw, t);
+            bx = p.x;
+            by = p.y;
+        } else { // lanzada: arco hacia el centro
+            if (flight > 1.3f) return;
+            Vector3f p = hand(s, x, y, scale, yaw, release);
+            float dir = yaw < 0 ? 1 : -1;
+            bx = p.x + dir * scale * 1.9f * flight;
+            by = p.y - scale * 0.9f * flight + scale * 1.1f * flight * flight;
+            spin = dir * flight * 14;
+        }
+        MatrixStack m = ctx.getMatrices();
+        m.push();
+        m.translate(bx, by, 350);
+        float size = scale * 0.34f / 16f;
+        m.scale(size, size, 1);
+        m.multiply(RotationAxis.POSITIVE_Z.rotation(spin));
+        ctx.drawTexture(BALL, -8, -8, 0, 0, 16, 16, 16, 16);
         m.pop();
     }
 }

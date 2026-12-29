@@ -24,18 +24,19 @@ import java.util.Map;
 import java.util.UUID;
 
 public class TrainerIntro implements ClientModInitializer {
-    private static final long DURATION = 4500;
+    private static final long DURATION = 5000;
     private UUID lastBattle;
     private VsRenderer current;
     private long start;
     private int previewDelay = -1;
     private int previewCount;
     private int selected = -1;
+    private int background;
     private final Map<UUID, Integer> choices = new HashMap<>();
 
     @Override
     public void onInitializeClient() {
-        selected = load();
+        load();
         KeyBinding menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.trainerintro.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_BRACKET, "category.trainerintro"));
         KeyBinding numpadKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -49,8 +50,7 @@ public class TrainerIntro implements ClientModInitializer {
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(Net.Sync.ID, (payload, context) -> {
-            if (payload.anim() < 0 || payload.anim() >= Poses.COUNT) choices.remove(payload.player());
-            else choices.put(payload.player(), payload.anim());
+            choices.put(payload.player(), payload.anim());
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> send());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> choices.clear());
@@ -76,7 +76,8 @@ public class TrainerIntro implements ClientModInitializer {
             Fighter a = new Fighter(me, name, false);
             Fighter b = new Fighter(me, "Rival", false);
             int mine = selected >= 0 ? selected : previewCount % Poses.COUNT;
-            play(new VsRenderer(a, b, mine, (previewCount + 1) % Poses.COUNT));
+            play(new VsRenderer(a, b, mine, (previewCount + 1) % Poses.COUNT,
+                background, (background + 1) % Backgrounds.COUNT));
             previewCount++;
         }
         BattleReader.Info info = BattleReader.read();
@@ -88,24 +89,40 @@ public class TrainerIntro implements ClientModInitializer {
         lastBattle = info.id();
         Fighter a = left.get(0), b = right.get(0);
         // Mismo id de batalla en ambos jugadores = misma animación en ambas pantallas
-        play(new VsRenderer(a, b, animFor(info.id(), a), animFor(info.id(), b)));
+        play(new VsRenderer(a, b, animFor(info.id(), a), animFor(info.id(), b),
+            backgroundFor(a, 0), backgroundFor(b, 0)));
+    }
+
+    // La elección viaja como un solo número: (animación + 1) + 100 * fondo
+    private int code() { return selected + 1 + 100 * background; }
+
+    private Integer codeOf(Fighter f) {
+        if (f.npc()) return null;
+        if (f.uuid().equals(MinecraftClient.getInstance().player.getUuid())) return code();
+        return choices.get(f.uuid());
     }
 
     private int animFor(UUID battle, Fighter f) {
-        if (!f.npc()) {
-            if (f.uuid().equals(MinecraftClient.getInstance().player.getUuid()) && selected >= 0) return selected;
-            Integer chosen = choices.get(f.uuid());
-            if (chosen != null) return chosen;
-        }
-        return pick(battle, f.uuid());
+        Integer c = codeOf(f);
+        int anim = c == null ? -1 : c % 100 - 1;
+        return anim >= 0 && anim < Poses.COUNT ? anim : pick(battle, f.uuid());
+    }
+
+    private int backgroundFor(Fighter f, int fallback) {
+        Integer c = codeOf(f);
+        int bg = c == null ? fallback : c / 100;
+        return bg >= 0 && bg < Backgrounds.COUNT ? bg : fallback;
     }
 
     int selected() { return selected; }
+    int background() { return background; }
 
-    void select(int anim) {
-        selected = anim;
+    void select(int anim) { selected = anim; save(); }
+    void selectBackground(int bg) { background = bg; save(); }
+
+    private void save() {
         try {
-            Files.writeString(configFile(), Integer.toString(anim));
+            Files.writeString(configFile(), Integer.toString(code()));
         } catch (IOException e) {
             System.err.println("[TrainerIntro] No se pudo guardar: " + e);
         }
@@ -115,19 +132,21 @@ public class TrainerIntro implements ClientModInitializer {
     void preview() { previewDelay = 5; }
 
     private void send() {
-        if (ClientPlayNetworking.canSend(Net.Select.ID)) ClientPlayNetworking.send(new Net.Select(selected));
+        if (ClientPlayNetworking.canSend(Net.Select.ID)) ClientPlayNetworking.send(new Net.Select(code()));
     }
 
     private static Path configFile() {
-        return FabricLoader.getInstance().getConfigDir().resolve("trainerintro.txt");
+        return FabricLoader.getInstance().getConfigDir().resolve("trainerintro-v3.txt");
     }
 
-    private static int load() {
+    private void load() {
         try {
-            int saved = Integer.parseInt(Files.readString(configFile()).trim());
-            return saved >= 0 && saved < Poses.COUNT ? saved : -1;
+            int c = Integer.parseInt(Files.readString(configFile()).trim());
+            int anim = c % 100 - 1, bg = c / 100;
+            if (anim >= -1 && anim < Poses.COUNT) selected = anim;
+            if (bg >= 0 && bg < Backgrounds.COUNT) background = bg;
         } catch (IOException | NumberFormatException e) {
-            return -1;
+            // primera vez: valores por defecto
         }
     }
 

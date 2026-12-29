@@ -123,7 +123,8 @@ final class Poses {
 
     static String name(int anim) { return ANIMS[anim].name(); }
 
-    static boolean holdsBall(int anim, float time) { return time < ANIMS[anim].ballUntil(); }
+    /** 0 = sin Poké Ball; si no, segundo en que la suelta (99 = nunca). */
+    static float release(int anim) { return ANIMS[anim].ballUntil(); }
 
     /** Devuelve {giro, salto, inclinación} del cuerpo completo. */
     static float[] apply(PlayerEntityModel<?> m, int anim, float time) {
