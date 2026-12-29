@@ -12,7 +12,14 @@ final class MenuScreen extends Screen {
     private final TrainerIntro mod;
     private VsRenderer preview;
     private boolean styles;
-    private int page = -1;
+    private int tab = -1;
+    private static final String[] TABS = {"Poké Ball", "Combate", "Poses", "Gestos", "Estilo VS"};
+    private static final int[][] GROUPS = {
+        {0, 16, 5, 6, 7, 17},
+        {1, 4, 11, 22, 9, 18, 10},
+        {2, 3, 8, 13, 15, 23},
+        {12, 14, 20, 19, 21}
+    };
     private long start;
 
     MenuScreen(TrainerIntro mod) {
@@ -31,36 +38,37 @@ final class MenuScreen extends Screen {
 
     @Override
     protected void init() {
-        int total = styles ? Backgrounds.COUNT : Poses.COUNT + 1;
-        int perPage = styles ? Backgrounds.COUNT : 12;
-        int pages = (total + perPage - 1) / perPage;
-        if (page < 0) page = styles ? 0 : (mod.selected() + 1) / 12;
-        page = Math.floorMod(page, pages);
+        if (tab < 0) { // abre la pestaña donde está tu animación
+            tab = 0;
+            for (int g = 0; g < GROUPS.length; g++)
+                for (int anim : GROUPS[g]) if (anim == mod.selected()) tab = g;
+        }
+        styles = tab == 4;
+        for (int i = 0; i < TABS.length; i++) {
+            int index = i;
+            button(TABS[i], 8 + i * 72, 20, 70, tab == i, () -> { tab = index; clearAndInit(); });
+        }
 
-        button("Animaciones", 8, 20, 92, !styles, () -> tab(false));
-        button("Estilo VS", 102, 20, 92, styles, () -> tab(true));
-
-        for (int n = 0; n < perPage && page * perPage + n < total; n++) {
-            int i = page * perPage + n;
-            int value = styles ? i : i - 1; // -1 = aleatoria
-            String label = styles ? Backgrounds.NAMES[i] : value < 0 ? "Aleatoria" : Poses.name(value);
+        // una sola columna, alineada
+        int total = styles ? Backgrounds.COUNT : GROUPS[tab].length;
+        for (int n = 0; n < total; n++) {
+            int value = styles ? n : GROUPS[tab][n];
+            String label = styles ? Backgrounds.NAMES[value] : Poses.name(value);
             boolean chosen = value == (styles ? mod.background() : mod.selected());
-            int x = styles ? 8 : 8 + (n % 2) * 94;
-            int y = 46 + (styles ? n : n / 2) * 22;
-            button(label, x, y, styles ? 186 : 92, chosen, () -> {
+            button(label, 8, 46 + n * 21, 186, chosen, () -> {
                 if (styles) mod.selectBackground(value);
                 else mod.select(value);
                 clearAndInit();
             });
         }
-        if (pages > 1) {
-            button("<", 8, 176, 30, false, () -> { page--; clearAndInit(); });
-            button(">", 164, 176, 30, false, () -> { page++; clearAndInit(); });
-        }
-        button("Listo", 8, 198, 92, false, this::close);
-        button("Ver a pantalla completa", 102, 198, 140, false, () -> {
+        button("Listo", 8, 198, 68, false, this::close);
+        button("Pantalla completa", 80, 198, 114, false, () -> {
             close();
             mod.preview();
+        });
+        button("Aleatoria", 200, 198, 168, mod.selected() < 0, () -> {
+            mod.select(-1);
+            clearAndInit();
         });
 
         String me = client.player.getName().getString();
@@ -68,12 +76,6 @@ final class MenuScreen extends Screen {
         preview = new VsRenderer(new Fighter(client.player.getUuid(), me, false),
             new Fighter(client.player.getUuid(), "Rival", false), anim, (anim + 1) % Poses.COUNT, mod.background());
         start = System.currentTimeMillis();
-    }
-
-    private void tab(boolean value) {
-        styles = value;
-        page = -1;
-        clearAndInit();
     }
 
     @Override

@@ -6,7 +6,7 @@ import net.minecraft.util.math.RotationAxis;
 
 /** Cinco presentaciones con composiciones distintas. */
 final class Backgrounds {
-    static final String[] NAMES = {"Blanco y Negro", "Espada y Escudo", "Franjas retro", "Anillos", "Estallido"};
+    static final String[] NAMES = {"Teselia (clásico)", "Galar (completo)", "Hoenn (franjas)", "Alola (anillos)", "Sinnoh (estallido)"};
     static final int COUNT = NAMES.length;
 
     /** Dónde va cada entrenador y el VS, en fracciones de la pantalla. */

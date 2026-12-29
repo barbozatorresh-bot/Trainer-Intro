@@ -201,8 +201,6 @@ final class VsRenderer {
         ball(ctx, s, x, y, scale, yaw, t);
     }
 
-    private static final Identifier BALL = Identifier.of("cobblemontrainerintro", "textures/ball.png");
-
     /** Posición en pantalla de la mano derecha en el instante dado. */
     private static Vector3f hand(Side s, float x, float y, float scale, float yaw, float t) {
         float[] body = Poses.apply(s.model, s.anim, Math.max(0, t));
@@ -219,18 +217,19 @@ final class VsRenderer {
     private static void ball(DrawContext ctx, Side s, float x, float y, float scale, float yaw, float t) {
         float release = Poses.release(s.anim);
         if (release <= 0 || t < 0) return;
-        float bx, by, spin = 0, flight = t - release;
+        float bx, by, bz, flight = t - release;
         if (flight <= 0) {
             Vector3f p = hand(s, x, y, scale, yaw, t);
             bx = p.x;
             by = p.y;
+            bz = p.z;
         } else { // lanzada: arco hacia el centro
             if (flight > 1.3f) return;
             Vector3f p = hand(s, x, y, scale, yaw, release);
             float dir = yaw < 0 ? 1 : -1;
             bx = p.x + dir * scale * 1.9f * flight;
             by = p.y - scale * 0.9f * flight + scale * 1.1f * flight * flight;
-            spin = dir * flight * 14;
+            bz = p.z + scale * 0.5f * flight; // viene hacia la cámara
             for (int i = 1; i <= 6; i++) {
                 float past = Math.max(0, flight - i * 0.035f);
                 int tx = (int) (p.x + dir * scale * 1.9f * past);
@@ -241,13 +240,8 @@ final class VsRenderer {
                 ctx.getMatrices().pop();
             }
         }
-        MatrixStack m = ctx.getMatrices();
-        m.push();
-        m.translate(bx, by, 350);
-        float size = scale * 0.36f / 16f;
-        m.scale(size, size, 1);
-        m.multiply(RotationAxis.POSITIVE_Z.rotation(spin));
-        ctx.drawTexture(BALL, -8, -8, 0, 0, 16, 16, 16, 16);
-        m.pop();
+        // en vuelo crece un poco, como si se acercara
+        float size = scale * 0.3f * (1 + Math.max(0, flight) * 0.5f);
+        BallModel.draw(ctx, bx, by, 200 + bz + scale * 0.15f, size, yaw, Math.max(0, flight));
     }
 }
