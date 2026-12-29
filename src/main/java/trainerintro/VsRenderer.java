@@ -35,7 +35,7 @@ final class VsRenderer {
     }
 
     /** Apariencia de un entrenador, detectada al empezar la batalla. */
-    private static final class Side {
+    static final class Side {
         final Fighter fighter;
         final int anim;
         Identifier texture;
@@ -172,7 +172,7 @@ final class VsRenderer {
         ctx.getMatrices().pop();
     }
 
-    private void trainer(DrawContext ctx, Side s, float x, float y, float scale, float yaw, float t) {
+    static void trainer(DrawContext ctx, Side s, float x, float y, float scale, float yaw, float t) {
         MatrixStack m = ctx.getMatrices();
         if (s.entity != null) {
             int half = (int) (scale * 0.8f);
@@ -183,16 +183,17 @@ final class VsRenderer {
             m.pop();
             return;
         }
-        Poses.apply(s.model, s.anim, Math.max(0, t));
+        float[] body = Poses.apply(s.model, s.anim, Math.max(0, t));
         m.push();
-        m.translate(x, y, 200);
+        m.translate(x, y - body[1] * scale * 0.5f, 200);
         m.scale(scale, scale, -scale);
-        m.multiply(RotationAxis.POSITIVE_Y.rotation(yaw));
+        m.multiply(RotationAxis.POSITIVE_Y.rotation(yaw + body[0]));
+        m.multiply(RotationAxis.POSITIVE_X.rotation(-body[2]));
         DiffuseLighting.enableGuiDepthLighting();
         var buffers = ctx.getVertexConsumers();
         s.model.render(m, buffers.getBuffer(RenderLayer.getEntityTranslucent(s.texture)),
             LightmapTextureManager.MAX_LIGHT_COORDINATE, OverlayTexture.DEFAULT_UV, 0xFFFFFFFF);
-        if (Poses.holdsBall(s.anim) && t < 1.35f) {
+        if (Poses.holdsBall(s.anim, t)) {
             ItemStack ball = new ItemStack(Registries.ITEM.get(Identifier.of("cobblemon", "poke_ball")));
             m.push();
             s.model.rightArm.rotate(m);
